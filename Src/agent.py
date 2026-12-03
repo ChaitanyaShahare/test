@@ -87,12 +87,12 @@ def initialize_agent_components():
     print("✅ LLM initialized")
     
     # Initialize RAG pipeline
-    # Assumption: the path "policy_documents" is relative to the folder you start
-    # the server from, so run the app from the project root.
+    # Resolve policy_documents relative to the project root so startup works from any directory.
     # CONCEPT: Graceful degradation - if RAG fails, the agent still starts and
     # policy_retriever_tool reports that policy search is unavailable.
     try:
-        _, policy_retriever, _ = initialize_rag_pipeline(data="policy_documents")
+        policy_dir = Path(__file__).parent.parent / "policy_documents"
+        _, policy_retriever, _ = initialize_rag_pipeline(data=str(policy_dir))
         print("✅ RAG pipeline initialized")
     except Exception as e:
         print(f"⚠️  RAG pipeline initialization failed: {e}")
@@ -304,7 +304,9 @@ GUIDELINES:
 - For briefings, structure as: Portfolio Summary → Market Context → Policy Compliance → Recommendations
 """
     
-    tools = [portfolio_lookup, market_data_search, calculate_metrics, policy_retriever_tool, web_search]
+    tools = [portfolio_lookup, market_data_search, calculate_metrics, policy_retriever_tool]
+    if web_search is not None:
+        tools.append(web_search)
 
     # CONCEPT: Core operating loop (ReAct: reason -> act -> observe -> repeat)
     # create_agent builds a small LangGraph graph with two nodes:
@@ -315,11 +317,8 @@ GUIDELINES:
     # The graph loops model -> tools -> model until the LLM replies without any
     # tool call; that reply is the final answer. The loop itself lives inside
     # LangChain/LangGraph, so you will not find a hand-written while-loop here.
-    # Note: the model is given as the string "openai:gpt-5-mini", so the `llm`
-    # object created in initialize_agent_components() is not used by the agent;
-    # it only acts as an "initialised" flag (see the check above).
     agent = create_agent(
-        model="openai:gpt-5-mini",
+        model=llm,
         tools=tools,
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
@@ -401,4 +400,35 @@ def format_agent_trace(result: Dict[str, Any], preview_chars: int = 200) -> str:
 def tools_used(result: Dict[str, Any]) -> List[str]:
     """Names of the tools that actually ran during one agent run, in order."""
     return [m.name for m in result["messages"] if type(m).__name__ == "ToolMessage"]
+
+
+# CONCEPT: Grounding & citations - extract source references from tool outputs
+# Collects cited policy PDFs/pages from policy_retriever_tool and URLs from web search
+# so API callers get a structured list of sources alongside the answer text.
+def extract_sources(result: Dict[str, Any]) -> List[str]:
+    """Extract deduplicated policy citations and web URLs from tool outputs."""
+    sources: List[str] = []
+    seen = set()
+
+    for msg in result["messages"]:
+        if type(msg).__name__ != "ToolMessage":
+            continue
+        content = str(msg.content)
+        if msg.name == "policy_retriever_tool":
+            for match in re.findall(r"\[Policy Doc \d+:\s*([^\]]+)\]", content):
+                if match not in seen:
+                    seen.add(match)
+                    sources.append(match)
+        elif msg.name in ("tavily_search", "web_search"):
+            try:
+                data = json.loads(content)
+                for item in data.get("results", []):
+                    url = item.get("url")
+                    if url and url not in seen:
+                        seen.add(url)
+                        sources.append(url)
+            except (ValueError, TypeError, AttributeError):
+                pass
+
+    return sources
 

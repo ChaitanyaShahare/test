@@ -124,8 +124,8 @@ for module in required_modules:
 
 # 7. Policy Documents Check
 print("\n7️⃣  POLICY DOCUMENTS:")
-policy_zip = project_root / "data" / "policy_Document.zip"
-policy_dir = project_root / "data" / "policy_documents"
+policy_zip = project_root / "data" / "policy_documents.zip"
+policy_dir = project_root / "policy_documents"
 
 print(f"   ZIP file exists: {'✅ YES' if policy_zip.exists() else '❌ NO'}")
 print(f"   Extracted dir exists: {'✅ YES' if policy_dir.exists() else '❌ NO'}")
@@ -163,7 +163,7 @@ print("="*80)
 issues = []
 
 if not db_path.exists():
-    issues.append("❌ Database file not found in data/meridain_wealth.db")
+    issues.append("❌ Database file not found in data/meridian_wealth.db")
 
 if not openai_key:
     issues.append("❌ OPENAI_API_KEY not set - check .env file")
@@ -172,7 +172,7 @@ if not tavily_key:
     issues.append("❌ TAVILY_API_KEY not set - check .env file")
 
 if not policy_dir.exists() and policy_zip.exists():
-    issues.append("⚠️  Policy documents need to be extracted: unzip data/policy_Document.zip -d data/policy_documents")
+    issues.append("⚠️  Policy documents need to be extracted: unzip data/policy_documents.zip -d policy_documents")
 
 if not issues:
     print("✅ All checks passed! Your environment is ready.")

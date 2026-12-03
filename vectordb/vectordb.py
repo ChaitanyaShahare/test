@@ -92,6 +92,9 @@ class VectorStore:
         
         return self.store.as_retriever(search_kwargs={"k": k})
     
+    # CONCEPT: RAG persistence (saving/loading the FAISS index on disk)
+    # Defined here as a reusable wrapper, though the main app currently builds
+    # the FAISS index in memory on every start-up via Src/rag_pipeline.py.
     def save(self, path: str) -> None:
         """
         Save vector store to disk.

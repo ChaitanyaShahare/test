@@ -69,7 +69,7 @@ function connectWebSocket() {
 function handleWebSocketMessage(data) {
     switch (data.type) {
         case 'query_received':
-            addMessage(data.query, 'user');
+            // User bubble was already added by submitQuery(); only update status here.
             updateStatus('Agent processing...', 'loading');
             break;
             

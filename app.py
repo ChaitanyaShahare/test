@@ -221,9 +221,14 @@ async def main_chat(request: schemas.QueryRequest):
         AgentResponse with analysis, tool usage, and reasoning chain
     """
     try:
+        # Forward optional client_id context if supplied separately from the query text
+        effective_query = request.query
+        if request.client_id and request.client_id.upper() not in request.query.upper():
+            effective_query = f"[Client ID: {request.client_id.upper()}] {request.query}"
+
         # Invoke agent with the query (session_id is optional: when sent, the
         # agent remembers earlier turns of the same session - short-term memory)
-        result = agent.invoke_agent(request.query, session_id=request.session_id)
+        result = agent.invoke_agent(effective_query, session_id=request.session_id)
 
         # Extract final response
         final_msg = result["messages"][-1]
@@ -232,31 +237,26 @@ async def main_chat(request: schemas.QueryRequest):
         # CONCEPT: Observability - return the agent's trace with the answer
         # tools_used and reasoning_steps let the caller see which tools ran and
         # with which arguments, so an answer can be checked, not just trusted.
-        # Fixed: this used to keep every message with a `name` attribute. All
-        # LangChain messages have one (usually None), so the list contained None
-        # values and AgentResponse validation failed with HTTP 500 on every
-        # successful run. Now only real tool results (ToolMessages) are counted.
         tools_used = agent.tools_used(result)
 
         reasoning_steps = []
         for msg in result["messages"]:
             if hasattr(msg, 'tool_calls') and msg.tool_calls:
                 for tc in msg.tool_calls:
-                    reasoning_steps.append({
-                        "tool": tc['name'],
-                        "args": tc.get('args', {}),
-                        "description": f"Called {tc['name']} with provided arguments"
-                    })
-        
+                    args_str = json.dumps(tc.get('args', {}), ensure_ascii=False)
+                    reasoning_steps.append(f"Called {tc['name']}({args_str})")
+
+        sources = agent.extract_sources(result)
+
         # Build comprehensive response
         response = schemas.AgentResponse(
             query=request.query,
             response=response_text,
             tools_used=tools_used,
-            reasoning_steps=[str(s) for s in reasoning_steps],
-            sources=[]
+            reasoning_steps=reasoning_steps,
+            sources=sources
         )
-        
+
         return response
         
     except Exception as e:
@@ -329,21 +329,27 @@ async def websocket_endpoint(websocket: WebSocket):
             data = await websocket.receive_text()
             query_data = json.loads(data)
             query = query_data.get("query", "")
-            
+            session_id = query_data.get("session_id")
+            client_id = query_data.get("client_id")
+
             if not query:
                 await websocket.send_json({"error": "No query provided"})
                 continue
-            
+
             # Send initial acknowledgment
             await websocket.send_json({
                 "type": "query_received",
                 "query": query,
                 "timestamp": datetime.utcnow().isoformat()
             })
-            
+
             try:
-                # Invoke agent
-                result = agent.invoke_agent(query)
+                effective_query = query
+                if client_id and client_id.upper() not in query.upper():
+                    effective_query = f"[Client ID: {client_id.upper()}] {query}"
+
+                # Invoke agent (pass optional session_id for short-term memory)
+                result = agent.invoke_agent(effective_query, session_id=session_id)
 
                 # CONCEPT: Observability - stream the trace to the user
                 # Each decision (tool_call) and observation (tool_result) is sent

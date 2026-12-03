@@ -145,7 +145,7 @@ def get_holding_concentration(client_id: str, ticker: str) -> Optional[float]:
     Returns:
         Percentage of portfolio in this holding, or None if not held
     """
-    portfolio = get_client_portfolio(client_id)
+    portfolio = get_client_portfolio(client_id.upper())
     if not portfolio:
         return None
     
@@ -155,8 +155,9 @@ def get_holding_concentration(client_id: str, ticker: str) -> Optional[float]:
     if total_value == 0:
         return None
     
+    target_ticker = ticker.upper()
     for h in holdings:
-        if h["ticker"] == ticker:
+        if h["ticker"].upper() == target_ticker:
             holding_value = h["shares"] * h["current_price"]
             return round((holding_value / total_value) * 100, 2)
     

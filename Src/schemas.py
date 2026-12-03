@@ -22,8 +22,7 @@ from datetime import datetime
 class QueryRequest(BaseModel):
     """User query request to the agent."""
     query: str = Field(..., description="The user's financial analysis query")
-    # Note: client_id is accepted but not used by the API; put the id in the query text.
-    client_id: Optional[str] = Field(None, description="Client ID if query is client-specific")
+    client_id: Optional[str] = Field(None, description="Optional client ID prepended as context if not already in query")
     # CONCEPT: Short-term memory - send the same session_id on each request to
     # let the agent remember earlier turns (see Src/agent.py invoke_agent).
     session_id: Optional[str] = Field(None, description="Session ID for conversation tracking")
